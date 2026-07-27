@@ -41,6 +41,7 @@ Tensor conventions:
   to length 512 inside the dataset.
 - Paraffin background: `[800, 200]`.
 - Inference cubes: float64 tensors of shape `[bands, H, W]`.
+- The inference data and train data is available in https://zenodo.org/records/21622939.
 
 ## Install
 
@@ -104,19 +105,6 @@ Each cube `<name>.pt` of shape `[bands, H, W]` produces
 
 Add `--baseline-correct` to apply a `pybaselines.modpoly` correction before
 sampling.
-
-## Config knobs
-
-| key             | meaning                                          | default |
-|-----------------|--------------------------------------------------|---------|
-| `signal_length` | UNet input length                                | 512     |
-| `snr`           | mean training SNR for the denoise task (dB)      | 45      |
-| `noise_steps`   | number of diffusion steps T                      | 200     |
-| `c_in / c_out`  | UNet channels: 2 = [x_t ‖ y], 1 = predicted ε    | 2 / 1   |
-| `time_dim`      | timestep + task embedding dim                    | 512     |
-| `batch_size`    | training batch                                   | 1024    |
-| `lr`            | peak AdamW learning rate                         | 4e-5    |
-| `num_epochs`    | max training epochs                              | 3000    |
 
 ## Checkpoint provenance
 
