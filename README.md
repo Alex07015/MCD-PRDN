@@ -1,10 +1,6 @@
 <h1 align="center">Multitask Conditional Diffusion Model for Accelerating Infrared Spectroscopic Workflows of FFPE Bio-samples</h1>
 
 <p align="center">
-  Jianhao Zhang<sup>1,*</sup>, Bingsen Xue<sup>1,*</sup>, Mingcheng Gu<sup>1</sup>, Yizhe Yuan<sup>1</sup>, Ziyin Zhao<sup>2</sup>, Bing Han<sup>6</sup>, Minghui Liang<sup>7</sup>, Cheng Jin<sup>1, 3, 4, 5,#</sup>, Chongzhao Wu<sup>1,#</sup>
-</p>
-
-<p align="center">
   <a href="assets/annotated_denoise.gif"><img src="assets/annotated_denoise.gif" width="49%" alt="去噪扫描与 MCD-PRDN 输出对比"></a>
   <a href="assets/annotated_dewax.gif"><img src="assets/annotated_dewax.gif" width="49%" alt="去石蜡扫描与 MCD-PRDN 输出对比"></a>
 </p>
