@@ -31,7 +31,6 @@ code/
 │
 ├── ckpt/ckpt.pt                   # pretrained MCD-PRDN weights
 ├── data/                          # tissue + paraffin background tensors  (float64 [800, N])
-├── train_data/                    # train / val split used by dataset classes
 └── inference_data/                # hyperspectral cubes [bands, H, W]
 ```
 
