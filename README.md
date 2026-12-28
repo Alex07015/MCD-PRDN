@@ -1,10 +1,6 @@
 <h1 align="center">Multitask Conditional Diffusion Model for Accelerating Infrared Spectroscopic Workflows of FFPE Bio-samples</h1>
 
 <p align="center">
-  Jianhao Zhang<sup>1,*</sup>, Bingsen Xue<sup>1,*</sup>, Mingcheng Gu<sup>1</sup>, Yizhe Yuan<sup>1</sup>, Ziyin Zhao<sup>2</sup>, Bing Han<sup>6</sup>, Minghui Liang<sup>7</sup>, Cheng Jin<sup>1, 3, 4, 5,#</sup>, Chongzhao Wu<sup>1,#</sup>
-</p>
-
-<p align="center">
   <a href="assets/annotated_denoise.gif"><img src="assets/annotated_denoise.gif" width="49%" alt="去噪扫描与 MCD-PRDN 输出对比"></a>
   <a href="assets/annotated_dewax.gif"><img src="assets/annotated_dewax.gif" width="49%" alt="去石蜡扫描与 MCD-PRDN 输出对比"></a>
 </p>
@@ -16,11 +12,9 @@
 | 去噪 `denoise` | 0 | 含噪光谱 | 干净光谱 |
 | 去石蜡 `dewax` | 1 | 含石蜡光谱 | 无石蜡光谱 |
 
-[模型实现](models/diffusion.py) · [预训练权重](checkpoints/ddpm.pt) · [评估脚本](evaluate.py) · [训练脚本](train_diffusion.py) · [训练配置](config/diffusion.yaml)
+[模型实现](models/diffusion.py) · [训练权重](checkpoints/ddpm.pt) · [评估脚本](evaluate.py) · [训练脚本](train_diffusion.py) · [训练配置](config/diffusion.yaml)
 
 ## 快速评估
-
-在仓库根目录运行。已验证的环境为 Python 3.10、PyTorch 2.6.0 和 CUDA 11.8。脚本优先使用 CUDA，也支持 CPU。
 
 ```bash
 python -m pip install -r requirements.txt
@@ -62,21 +56,9 @@ python evaluate.py --device cuda:0 --data-dir test_data \
 | `denoise_metrics.csv` | 样本编号和逐条光谱的五项指标 |
 | `denoise_summary.csv` | 各指标的均值、样本标准差和有效样本数 |
 
-下表为预训练权重在原实验配对数据上的指标均值，每个任务 1,140 条光谱。先逐条计算指标，再对有限值取平均。RMSE 和 MAE 越低越好，其余指标越高越好。
-
-| 任务 | Pearson | Cosine | Spearman | RMSE | MAE |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 去噪 | 0.974438 | 0.979406 | 0.967131 | 0.007257 | 0.005639 |
-| 去石蜡 | 0.964460 | 0.966111 | 0.956199 | 0.004621 | 0.003896 |
-
-评估从权重配置读取扩散步数（预训练模型为 200 步）。默认 `--batch-size 114`、`--seed 42`，不打乱样本。每批采样种子为 `seed + 任务标签 × 100000 + 批次序号`，批次从 0 开始。改变样本顺序、批量大小、设备或软件版本可能改变结果。
-
-> **数据重叠说明**　原实验两个任务共用的 1,140 条目标谱在插值至 512 点后，均可在原训练数据源中找到逐值相同的光谱。表中结果可用于核对历史实验复现情况，不能据此判断模型在独立样本上的泛化能力。
-
 ## 多任务训练
 
-仓库提供 DDPM 训练流程。训练数据、训练集实现和数据增强需自行准备。两个任务可在同一批次联合训练，采样比例由外部 DataLoader 决定。模型使用任务嵌入和时间嵌入，以预测噪声与实际扩散噪声之间的均方误差作为损失。[独立 ResUNet](models/resunet.py) 仅保留对照模型定义，不参与此流程。
-
+仓库提供 DDPM 训练流程。两个任务可在同一批次联合训练，采样比例由外部 DataLoader 决定。模型使用任务嵌入和时间嵌入，以预测噪声与实际扩散噪声之间的均方误差作为损失。
 ### 接入自己的数据
 
 提供一个可导入的函数 `build_loader(config, seed)`，返回可重复迭代的 DataLoader。每批返回一个字典，其中 `gt_spec` 和 `env_spec` 是形状为 `[B, 512]` 的 float32 张量，`type` 是形状为 `[B]` 的 int64 任务标签。训练脚本会添加通道维度。
@@ -88,11 +70,3 @@ python train_diffusion.py --loader my_data:build_loader --device cuda:0
 ```
 
 也可在 Python 中调用 `train_diffusion.train(config, loader, seed=42, device="cuda:0")`。训练默认使用 CUDA，可指定 `--device cpu`。使用 `--conf` 切换 YAML 配置，使用 `--seed` 设置初始种子。
-
-### 配置与断点
-
-[默认配置](config/diffusion.yaml) 设置 200 个扩散步、1,000 轮训练和建议批量大小 1,024。实际批量大小由加载器设置。训练使用 AdamW、50 轮学习率预热、余弦衰减和梯度裁剪。当前配置与预训练权重的历史训练设置有差异。
-
-默认输出目录为 `runs/ddpm/seed_42/`，包含 `config.yaml`、`train.log` 和 `best.pt`。脚本按每轮的平均训练损失保存最佳模型。`patience: null` 关闭早停，设为正整数后，连续指定轮数未达到 `min_delta` 要求的改善幅度时停止训练。
-
-添加 `--resume` 会从该运行目录的 `best.pt` 恢复模型和优化器，并从最佳轮次的下一轮继续。随机状态与早停计数会重新初始化。发布的 `checkpoints/ddpm.pt` 不含优化器状态，无法用于恢复原训练进度。
