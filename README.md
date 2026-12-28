@@ -113,11 +113,6 @@ tissue / paraffin data, then applied to the unlabeled raw FFPE spectra to
 produce pseudo-labels, and finally further trained on the union of the labeled
 pairs and the pseudo-labeled pairs.
 
-## Reproducing paper figures
-
-Panel-wise source data and a plotting notebook are provided in
-`../source_data/` (Fig. 2–6). `metric_compare.ipynb` reproduces the
-bar-chart metrics.
 
 ## Citation
 
