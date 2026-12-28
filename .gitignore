@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+*.pt
+!/checkpoints/ddpm.pt
+*.pth
+*.ckpt
+*.npy
+*.npz
+*.log
+processed_data/
+data/
+runs/
+.venv/
+.env
+.previous/

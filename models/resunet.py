@@ -180,28 +180,13 @@ class ResidualBlock1D(nn.Module):
 
 
 # ------------------------------- 完整的 UNet 模型 -------------------------
-class UNet1D(nn.Module):
-    """
-    用于一维扩散模型的 UNet 架构，支持时间条件、自注意力、多分辨率处理。
-
-    参数:
-        in_channels (int): 输入通道数
-        out_channels (int): 输出通道数
-        base_channels (int): 基础通道数（第一层）
-        channel_mults (tuple): 各层级的通道倍增系数，例如 (1,2,4,8)
-        time_emb_dim (int): 时间嵌入维度，若为 None 则禁用时间条件
-        num_res_blocks (int): 每个层级的残差块数量
-        attn_resolutions (tuple): 在哪些下采样倍数（如 4,8）上添加自注意力
-        dropout (float): Dropout 概率
-        norm_groups (int): GroupNorm 分组数
-        use_affine_level (bool): 是否使用仿射条件注入（否则用加法）
-    """
+class ResUNet(nn.Module):
     def __init__(self,
                  in_channels=1,
                  out_channels=1,
                  base_channels=32,
                  channel_mults=[1, 2, 4, 8, 8],
-                 time_emb_dim=128,
+                 time_emb_dim=None,
                  num_res_blocks=3,
                  attn_resolutions=[1,2,4,8],
                  dropout=0.0,
@@ -302,16 +287,15 @@ class UNet1D(nn.Module):
             Swish(),
             nn.Conv1d(prev_out_ch, out_channels, kernel_size=3, padding=1)
         )
-        self.type_embedding = nn.Embedding(5, time_emb_dim)
+        self.type_embedding = nn.Embedding(5, time_emb_dim)  # 添加 type 嵌入层
 
-    def forward(self, x_t, env_spectra, type, t):
-        x = torch.cat([x_t, env_spectra], dim=1)  # [B, 2, L]
+    def forward(self, x, type, t=None):
         # 计算时间嵌入
         if t is not None and self.time_mlp is not None:
             t_emb = self.time_mlp(t)
+            t_emb += self.type_embedding(type)
         else:
-            t_emb = None
-        t_emb += self.type_embedding(type)  # 将 type 嵌入也加到时间嵌入上
+            t_emb = self.type_embedding(type)   # 只使用 type 嵌入
 
         h = self.init_conv(x)             # [B, base_channels, L]
 
