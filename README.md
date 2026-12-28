@@ -1,18 +1,32 @@
 <h1 align="center">Multitask Conditional Diffusion Model for Accelerating Infrared Spectroscopic Workflows of FFPE Bio-samples</h1>
 
+### Two-stage processing
+
 <p align="center">
   <a href="assets/stages_denoise_then_dewax.gif"><img src="assets/stages_denoise_then_dewax.gif" width="49%" alt="MCD-PRDN denoises the input before removing paraffin"></a>
   <a href="assets/stages_dewax_then_denoise.gif"><img src="assets/stages_dewax_then_denoise.gif" width="49%" alt="MCD-PRDN removes paraffin before denoising the input"></a>
 </p>
 
 <p align="center">
+  <a href="assets/denoise_then_dewax.gif"><img src="assets/denoise_then_dewax.gif" width="49%" alt="Denoising followed by paraffin removal – input, ground truth and MCD-PRDN output over diffusion steps"></a>
+  <a href="assets/dewax_then_denoise.gif"><img src="assets/dewax_then_denoise.gif" width="49%" alt="Paraffin removal followed by denoising – input, ground truth and MCD-PRDN output over diffusion steps"></a>
+</p>
+
+### Single-task processing
+
+<p align="center">
   <a href="assets/annotated_denoise.gif"><img src="assets/annotated_denoise.gif" width="49%" alt="Noisy input and denoised MCD-PRDN output"></a>
   <a href="assets/annotated_dewax.gif"><img src="assets/annotated_dewax.gif" width="49%" alt="Input with paraffin and dewaxed MCD-PRDN output"></a>
 </p>
 
+<p align="center">
+  <a href="assets/denoise_clean.gif"><img src="assets/denoise_clean.gif" width="49%" alt="Denoising of paraffin-free spectra – input, ground truth and MCD-PRDN output over diffusion steps"></a>
+  <a href="assets/dewax.gif"><img src="assets/dewax.gif" width="49%" alt="Paraffin removal – input, ground truth and MCD-PRDN output over diffusion steps"></a>
+</p>
+
 MCD-PRDN uses a single conditional denoising diffusion probabilistic model (DDPM) to denoise infrared spectra and digitally remove paraffin from formalin-fixed, paraffin-embedded (FFPE) tissue spectra. A shared 1D U-Net predicts noise from the observed spectrum, the current diffusion state, the timestep and the task label. Switching the label selects the task without reloading the weights.
 
-The top row compares the two processing orders. The bottom row shows each task separately. Click an animation to view it at full size.
+Each spectrum animation appears below the tissue images for the same task. The curves show the input (blue), ground truth (gold) and MCD-PRDN prediction (red) over 200 diffusion steps per task. Click any animation to view it at full size.
 
 | Task | Label | Input | Target |
 | --- | --- | --- | --- |
