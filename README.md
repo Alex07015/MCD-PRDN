@@ -47,7 +47,6 @@ python evaluate.py --device cuda:0 --data-dir test_data \
 | --- | --- | --- | --- |
 | `env_spec` | `[N, 512]` | float32 | 模型输入 |
 | `gt_spec` | `[N, 512]` | float32 | 参考光谱 |
-| `path` | `[N]` | int64 | 原始样本编号 |
 
 ### 结果与复现
 
