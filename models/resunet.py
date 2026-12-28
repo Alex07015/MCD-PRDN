@@ -4,7 +4,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 from inspect import isfunction
 
-# ------------------------------- 辅助函数 ---------------------------------
+# Helpers
 def exists(x):
     return x is not None
 
@@ -14,9 +14,9 @@ def default(val, d):
     return d() if isfunction(d) else d
 
 
-# ------------------------------- 位置编码 ---------------------------------
+# Positional encoding
 class PositionalEncoding(nn.Module):
-    """正弦位置编码，用于将标量时间步映射为高维向量"""
+    """Embed scalar timesteps as sinusoidal vectors."""
     def __init__(self, dim):
         super().__init__()
         self.dim = dim
@@ -30,61 +30,50 @@ class PositionalEncoding(nn.Module):
         return emb
 
 
-# ------------------------------- 激活函数 ---------------------------------
+# Activation functions
 class Swish(nn.Module):
     def forward(self, x):
         return x * torch.sigmoid(x)
 
 
-# ------------------------------- 特征级仿射（FiLM） -------------------------
+# Feature-wise linear modulation (FiLM)
 class FeatureWiseAffine(nn.Module):
-    """
-    将条件向量（如时间嵌入）通过仿射变换注入特征图。
-    - use_affine_level=True:  进行缩放+平移 (1+γ)*x + β
-    - use_affine_level=False: 仅加法 x + bias
-    
-    Args:
-        in_channels: 条件输入的维度（cond的最后一维）
-        out_channels: 特征图的通道数（x的通道数）
-        use_affine_level: 是否使用仿射变换（缩放+平移）
-    """
+    """Modulate each channel using a conditioning vector.
+
+    The flattened vector has in_channels features. The projection produces
+    a bias for each output channel and, if use_affine_level is enabled,
+    a scale offset. The affine update is (1 + gamma) * x + beta."""
     def __init__(self, in_channels, out_channels, use_affine_level=True):
         super().__init__()
         self.use_affine_level = use_affine_level
         
-        # 输入是 [B, 2, in_channels]，需要展平为 [B, 2*in_channels]
+        # Project the flattened conditioning vector.
         self.linear = nn.Linear(in_channels, out_channels * (1 + use_affine_level))
-        self.act = nn.SiLU()  # 激活函数
+        self.act = nn.SiLU()  # Activation
 
     def forward(self, x, cond):
-        """
-        Args:
-            x: 特征图 [B, C, L] (C = out_channels)
-            cond: 条件 [B, 2, cond_dim] (cond_dim = in_channels)
-        Returns:
-            调制后的特征图 [B, C, L]
-        """
+        """Apply the conditioning vector to x and preserve shape [B, C, L]."""
         B, C, L = x.shape
         
-        # 将 cond 从 [B, 2, D] 展平为 [B, 2*D]
-        cond_flat = cond.view(B, -1)  # [B, 2*cond_dim]
+        # Flatten the conditioning features for each sample.
+        cond_flat = cond.view(B, -1)  # [B, in_channels]
         
-        # 线性变换
+        # Linear projection
         out = self.linear(cond_flat)  # [B, C * (1 + use_affine_level)]
-        out = out.view(B, -1, 1)      # [B, C_out, 1] 或 [B, 2*C_out, 1]
+        out = out.view(B, -1, 1)      # [B, C_out, 1] or [B, 2*C_out, 1]
         
         if self.use_affine_level:
-            # 分离 gamma 和 beta
-            gamma, beta = out.chunk(2, dim=1)  # 各 [B, C, 1]
-            # 应用仿射变换
+            # Split the scale and shift parameters.
+            gamma, beta = out.chunk(2, dim=1)  # Each has shape [B, C, 1].
+            # Apply the affine transformation.
             return self.act((1 + gamma) * x + beta) # [B, C, L]
         else:
-            # 仅添加偏置
+            # Add the bias only.
             return x + out
 
-# ------------------------------- 上下采样模块 -----------------------------
+# Downsampling and upsampling
 class Downsample1D(nn.Module):
-    """步长为2的卷积下采样，通道数不变"""
+    """Halve the spectral resolution with a stride-2 convolution, preserving channels."""
     def __init__(self, channels):
         super().__init__()
         self.conv = nn.Conv1d(channels, channels, kernel_size=3, stride=2, padding=1)
@@ -94,7 +83,7 @@ class Downsample1D(nn.Module):
 
 
 class Upsample1D(nn.Module):
-    """最近邻上采样 + 卷积，通道数不变"""
+    """Use nearest-neighbor upsampling followed by a channel-preserving convolution."""
     def __init__(self, channels):
         super().__init__()
         self.up = nn.Upsample(scale_factor=2, mode='nearest')
@@ -105,9 +94,9 @@ class Upsample1D(nn.Module):
         return self.conv(x)
 
 
-# ------------------------------- 自注意力模块 -----------------------------
+# Self-attention
 class SelfAttention1D(nn.Module):
-    """一维多头自注意力，输入输出形状相同 [B, C, L]"""
+    """Apply multi-head self-attention along the spectral axis of [B, C, L]."""
     def __init__(self, channels, num_heads=4, norm_groups=8):
         super().__init__()
         assert channels % num_heads == 0, "channels must be divisible by num_heads"
@@ -122,64 +111,61 @@ class SelfAttention1D(nn.Module):
         B, C, L = x.shape
         h = self.norm(x)                        # [B, C, L]
         qkv = self.qkv(h).reshape(B, 3, self.num_heads, self.head_dim, L)  # [B,3,heads,head_dim,L]
-        q, k, v = qkv[:, 0], qkv[:, 1], qkv[:, 2]   # 各 [B, heads, head_dim, L]
+        q, k, v = qkv[:, 0], qkv[:, 1], qkv[:, 2]   # Each has shape [B, heads, head_dim, L].
 
-        # 注意力分数
+        # Attention scores
         attn = torch.einsum('bhid,bhjd->bhij', q, k) * (self.head_dim ** -0.5)  # [B,heads,L,L]
         attn = F.softmax(attn, dim=-1)
         out = torch.einsum('bhij,bhjd->bhid', attn, v)  # [B,heads,head_dim,L]
         out = out.reshape(B, C, L)
         out = self.proj(out)
-        return x + out                              # 残差连接
+        return x + out                              # Residual connection
 
 
-# ------------------------------- 残差块（带时间条件）-------------------------
+# Conditioned residual blocks
 class ResidualBlock1D(nn.Module):
-    """
-    一维残差块，使用 FeatureWiseAffine 注入时间嵌入。
-    - use_affine_level: 是否使用仿射（否则用加法）
-    """
+    """Condition a 1D residual block with channel-wise scaling and shifting or bias alone."""
     def __init__(self, in_channels, out_channels, time_emb_dim,
                  dropout=0.0, use_affine_level=True, norm_groups=8):
         super().__init__()
         self.in_channels = in_channels
         self.out_channels = out_channels
 
-        # 第一个卷积块
+        # First convolutional block
         self.norm1 = nn.GroupNorm(norm_groups, in_channels)
         self.act1 = Swish()
         self.conv1 = nn.Conv1d(in_channels, out_channels, kernel_size=3, padding=1)
 
-        # 时间条件注入
+        # Conditioning layer
         self.time_affine = FeatureWiseAffine(time_emb_dim, out_channels, use_affine_level)
 
-        # 第二个卷积块
+        # Second convolutional block
         self.norm2 = nn.GroupNorm(norm_groups, out_channels)
         self.act2 = Swish()
         self.conv2 = nn.Conv1d(out_channels, out_channels, kernel_size=3, padding=1)
         self.dropout = nn.Dropout(dropout) if dropout > 0 else nn.Identity()
 
-        # 跳跃连接（若通道数改变则用1x1卷积）
+        # Project the skip connection with a 1x1 convolution when channel counts differ.
         self.shortcut = nn.Conv1d(in_channels, out_channels, kernel_size=1) if in_channels != out_channels else nn.Identity()
 
     def forward(self, x, t_emb):
         # x: [B, C_in, L], t_emb: [B, time_emb_dim]
         identity = self.shortcut(x)
 
-        # 第一个卷积块
+        # First convolutional block
         h = self.conv1(self.act1(self.norm1(x)))
 
-        # 注入时间条件
+        # Apply the conditioning vector.
         h = self.time_affine(h, t_emb)
 
-        # 第二个卷积块
+        # Second convolutional block
         h = self.conv2(self.act2(self.norm2(h)))
         h = self.dropout(h)
 
         return h + identity
 
 
-# ------------------------------- 完整的 UNet 模型 -------------------------
+# U-Net architecture
 class ResUNet(nn.Module):
     def __init__(self,
                  in_channels=1,
@@ -195,7 +181,7 @@ class ResUNet(nn.Module):
         super().__init__()
         self.time_emb_dim = time_emb_dim
 
-        # ---------- 时间嵌入网络 ----------
+        # Timestep embedding network
         if time_emb_dim is not None:
             self.time_mlp = nn.Sequential(
                 PositionalEncoding(time_emb_dim),
@@ -206,122 +192,122 @@ class ResUNet(nn.Module):
         else:
             self.time_mlp = None
 
-        # ---------- 输入卷积 ----------
+        # Input convolution
         self.init_conv = nn.Conv1d(in_channels, base_channels, kernel_size=3, padding=1)
 
-        # ---------- 编码器 ----------
-        self.downs = nn.ModuleList()           # 下采样层（每个层级一个）
-        self.down_blocks = nn.ModuleList()     # 每个层级的残差块组
-        self.down_attns = nn.ModuleList()      # 每个层级的注意力层（可选）
+        # Encoder
+        self.downs = nn.ModuleList()           # Downsampling between levels
+        self.down_blocks = nn.ModuleList()     # Residual blocks by level
+        self.down_attns = nn.ModuleList()      # Optional attention by level
 
         in_ch = base_channels
-        current_mult = 1                       # 当前下采样倍数（初始为1，即原长）
+        current_mult = 1                       # Downsampling factor relative to the input
         for level, mult in enumerate(channel_mults):
             out_ch = base_channels * mult
-            # 该层级的残差块序列
+            # Build the residual blocks for this level.
             res_blocks = nn.ModuleList()
             for _ in range(num_res_blocks):
                 res_blocks.append(ResidualBlock1D(in_ch, out_ch, time_emb_dim, dropout, use_affine_level, norm_groups))
                 in_ch = out_ch
             self.down_blocks.append(res_blocks)
 
-            # 判断该层级是否需要自注意力（根据当前下采样倍数）
+            # Enable attention at the selected downsampling factors.
             use_attn = current_mult in attn_resolutions
             if use_attn:
                 self.down_attns.append(SelfAttention1D(out_ch, num_heads=4, norm_groups=norm_groups))
             else:
                 self.down_attns.append(None)
 
-            # 若不是最后一层，添加下采样
+            # Downsample unless this is the deepest level.
             if level < len(channel_mults) - 1:
                 self.downs.append(Downsample1D(out_ch))
-                current_mult *= 2   # 下采样一次，倍数加倍
+                current_mult *= 2   # Double the downsampling factor.
 
-        # ---------- 中间层（瓶颈） ----------
+        # Bottleneck
         self.mid_res1 = ResidualBlock1D(in_ch, in_ch, time_emb_dim, dropout, use_affine_level, norm_groups)
         self.mid_attn = SelfAttention1D(in_ch, num_heads=4, norm_groups=norm_groups) if current_mult in attn_resolutions else nn.Identity()
         self.mid_res2 = ResidualBlock1D(in_ch, in_ch, time_emb_dim, dropout, use_affine_level, norm_groups)
 
-        # ---------- 解码器 ----------
-        self.ups = nn.ModuleList()            # 上采样层（每个层级一个，除了最深）
-        self.up_blocks = nn.ModuleList()      # 每个层级的残差块组
-        self.up_attns = nn.ModuleList()       # 每个层级的注意力层（可选）
+        # Decoder
+        self.ups = nn.ModuleList()            # Upsampling between decoder levels
+        self.up_blocks = nn.ModuleList()      # Residual blocks by level
+        self.up_attns = nn.ModuleList()       # Optional attention by level
 
-        # 解码器从最深到最浅，因此反转通道倍数列表并跟踪下采样倍数
+        # Visit levels from deepest to shallowest.
         rev_channel_mults = list(reversed(channel_mults))
-        # 当前下采样倍数从最深开始，最深的下采样倍数是 2^(len-1)
+        # Start at the deepest downsampling factor.
         current_mult = 2 ** (len(channel_mults) - 1)
-        # 用于存储上一个层级的输出通道（初始为中间层输出通道，即最深层的通道）
+        # Initialize the channel count from the bottleneck output.
         prev_out_ch = in_ch
         for level, mult in enumerate(rev_channel_mults):
             out_ch = base_channels * mult
-            # 该层级的残差块序列
+            # Build the residual blocks for this level.
             res_blocks = nn.ModuleList()
             for i in range(num_res_blocks):
-                # 第一个残差块需要拼接跳跃连接，后续块只接受前一个块的输出
+                # Only the first block at each level receives the concatenated skip features.
                 if i == 0:
-                    in_ch_ = prev_out_ch + out_ch   # 当前特征 + 跳跃连接
+                    in_ch_ = prev_out_ch + out_ch   # Decoder and skip channels
                 else:
-                    in_ch_ = out_ch                 # 后续块输入通道 = 输出通道
+                    in_ch_ = out_ch                 # Later blocks preserve the channel count.
                 res_blocks.append(ResidualBlock1D(in_ch_, out_ch, time_emb_dim, dropout, use_affine_level, norm_groups))
             self.up_blocks.append(res_blocks)
 
-            # 判断该层级是否需要自注意力（根据当前下采样倍数）
+            # Enable attention at the selected downsampling factors.
             use_attn = current_mult in attn_resolutions
             if use_attn:
                 self.up_attns.append(SelfAttention1D(out_ch, num_heads=4, norm_groups=norm_groups))
             else:
                 self.up_attns.append(None)
 
-            # 若不是最浅层（即还有更浅的层级），添加上采样
+            # Upsample if another level follows.
             if level < len(rev_channel_mults) - 1:
                 self.ups.append(Upsample1D(out_ch))
-                current_mult //= 2     # 上采样一次，倍数减半
+                current_mult //= 2     # Halve the downsampling factor.
 
-            # 更新 prev_out_ch 为当前层级的输出通道，供下一层级使用
+            # Track the output channels for the next level.
             prev_out_ch = out_ch
 
-        # ---------- 输出层 ----------
+        # Output layer
         self.out_conv = nn.Sequential(
             nn.GroupNorm(norm_groups, prev_out_ch),
             Swish(),
             nn.Conv1d(prev_out_ch, out_channels, kernel_size=3, padding=1)
         )
-        self.type_embedding = nn.Embedding(5, time_emb_dim)  # 添加 type 嵌入层
+        self.type_embedding = nn.Embedding(5, time_emb_dim)  # Task embedding
 
     def forward(self, x, type, t=None):
-        # 计算时间嵌入
+        # Compute the timestep embedding.
         if t is not None and self.time_mlp is not None:
             t_emb = self.time_mlp(t)
             t_emb += self.type_embedding(type)
         else:
-            t_emb = self.type_embedding(type)   # 只使用 type 嵌入
+            t_emb = self.type_embedding(type)   # Use only the task embedding.
 
         h = self.init_conv(x)             # [B, base_channels, L]
 
-        # ---------- 编码器 ----------
+        # Encoder
         skips = []
         for res_blocks, attn, down in zip(self.down_blocks, self.down_attns, self.downs + [None]):
             for block in res_blocks:
                 h = block(h, t_emb)
             if attn is not None:
                 h = attn(h)
-            skips.append(h)               # 保存跳跃连接（在下采样之前）
+            skips.append(h)               # Save the skip features before downsampling.
             if down is not None:
-                h = down(h)               # 下采样
+                h = down(h)               # Downsample
 
-        # ---------- 中间层 ----------
+        # Bottleneck
         h = self.mid_res1(h, t_emb)
         h = self.mid_attn(h)
         h = self.mid_res2(h, t_emb)
 
-        # ---------- 解码器 ----------
-        # 注意：skips 是从浅到深存储的，解码时要从深到浅取用，因此用 pop()
+        # Decoder
+        # Consume encoder features in reverse order.
         for i, (res_blocks, attn) in enumerate(zip(self.up_blocks, self.up_attns)):
-            skip = skips.pop()            # 取出对应深度的跳跃连接
-            if i > 0:                     # 除了第一个（最深）外，其他都要先上采样
-                h = self.ups[i-1](h)      # 上采样到与 skip 相同的长度
-            h = torch.cat([h, skip], dim=1)   # 拼接
+            skip = skips.pop()            # Get the skip features for this level.
+            if i > 0:                     # Skip upsampling at the deepest level.
+                h = self.ups[i-1](h)      # Match the length of the skip features.
+            h = torch.cat([h, skip], dim=1)   # Concatenate along the channel axis.
             for block in res_blocks:
                 h = block(h, t_emb)
             if attn is not None:

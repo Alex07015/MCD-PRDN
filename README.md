@@ -1,77 +1,81 @@
 <h1 align="center">Multitask Conditional Diffusion Model for Accelerating Infrared Spectroscopic Workflows of FFPE Bio-samples</h1>
 
 <p align="center">
-  <a href="assets/stages_denoise_then_dewax.gif"><img src="assets/stages_denoise_then_dewax.gif" width="49%" alt="MCD-PRDN 先去噪再去石蜡"></a>
-  <a href="assets/stages_dewax_then_denoise.gif"><img src="assets/stages_dewax_then_denoise.gif" width="49%" alt="MCD-PRDN 先去石蜡再去噪"></a>
+  <a href="assets/stages_denoise_then_dewax.gif"><img src="assets/stages_denoise_then_dewax.gif" width="49%" alt="MCD-PRDN denoises the input before removing paraffin"></a>
+  <a href="assets/stages_dewax_then_denoise.gif"><img src="assets/stages_dewax_then_denoise.gif" width="49%" alt="MCD-PRDN removes paraffin before denoising the input"></a>
 </p>
 
 <p align="center">
-  <a href="assets/annotated_denoise.gif"><img src="assets/annotated_denoise.gif" width="49%" alt="含噪输入与 MCD-PRDN 去噪输出"></a>
-  <a href="assets/annotated_dewax.gif"><img src="assets/annotated_dewax.gif" width="49%" alt="含石蜡输入与 MCD-PRDN 去石蜡输出"></a>
+  <a href="assets/annotated_denoise.gif"><img src="assets/annotated_denoise.gif" width="49%" alt="Noisy input and denoised MCD-PRDN output"></a>
+  <a href="assets/annotated_dewax.gif"><img src="assets/annotated_dewax.gif" width="49%" alt="Input with paraffin and dewaxed MCD-PRDN output"></a>
 </p>
 
-一个条件 DDPM 使用同一套权重处理两种任务。模型接收观测光谱、当前扩散状态、时间步和任务标签，通过共享的一维 U-Net 预测噪声。推理时切换任务标签即可，无需重新加载模型。
+MCD-PRDN uses a single conditional denoising diffusion probabilistic model (DDPM) to denoise infrared spectra and digitally remove paraffin from formalin-fixed, paraffin-embedded (FFPE) tissue spectra. A shared 1D U-Net predicts noise from the observed spectrum, the current diffusion state, the timestep and the task label. Switching the label selects the task without reloading the weights.
 
-| 任务 | 标签 | 观测光谱 | 目标光谱 |
+The top row compares the two processing orders. The bottom row shows each task separately. Click an animation to view it at full size.
+
+| Task | Label | Input | Target |
 | --- | --- | --- | --- |
-| 去噪 `denoise` | 0 | 含噪光谱 | 干净光谱 |
-| 去石蜡 `dewax` | 1 | 含石蜡光谱 | 无石蜡光谱 |
+| Denoising (`denoise`) | 0 | Noisy spectrum | Clean spectrum |
+| Digital dewaxing (`dewax`) | 1 | Spectrum with paraffin | Paraffin-free spectrum |
 
-[模型实现](models/diffusion.py) · [训练权重](checkpoints/ddpm.pt) · [评估脚本](evaluate.py) · [训练脚本](train_diffusion.py) · [训练配置](config/diffusion.yaml)
+[Model](models/diffusion.py) · [Pretrained weights](checkpoints/ddpm.pt) · [Evaluation](evaluate.py) · [Training](train_diffusion.py) · [Configuration](config/diffusion.yaml)
 
-## 快速评估
+## Quick evaluation
+
+The repository includes the pretrained weights and paired test spectra for both tasks. Run these commands from the repository root to evaluate denoising followed by dewaxing on their respective test sets. No training data is required.
 
 ```bash
 python -m pip install -r requirements.txt
+python evaluate.py
 ```
 
-仓库已包含[预训练权重](checkpoints/ddpm.pt)和两份配对测试数据。安装依赖后，运行 `python evaluate.py` 即可依次评估去噪和去石蜡，无需准备训练数据。
-
-| 评估范围 | 所需测试文件 | 命令 |
+| Evaluation | Test files | Command |
 | --- | --- | --- |
-| 全部任务 | [denoise.pt](test_data/denoise.pt)、[dewax.pt](test_data/dewax.pt) | `python evaluate.py` |
-| 仅去噪 | [denoise.pt](test_data/denoise.pt) | `python evaluate.py --task denoise` |
-| 仅去石蜡 | [dewax.pt](test_data/dewax.pt) | `python evaluate.py --task dewax` |
+| Both tasks | [denoise.pt](test_data/denoise.pt), [dewax.pt](test_data/dewax.pt) | `python evaluate.py` |
+| Denoising only | [denoise.pt](test_data/denoise.pt) | `python evaluate.py --task denoise` |
+| Dewaxing only | [dewax.pt](test_data/dewax.pt) | `python evaluate.py --task dewax` |
 
-可以指定设备、数据目录、权重和输出目录。例如，用自己的模型评估两个任务：
+To evaluate your own checkpoint, specify the device, input directory, checkpoint and output directory.
 
 ```bash
 python evaluate.py --device cuda:0 --data-dir test_data \
   --checkpoint runs/ddpm/seed_42/best.pt --output runs/my_evaluation
 ```
 
-### 测试数据格式
+### Test data format
 
-每个 `.pt` 文件保存一个由以下张量组成的字典。`N` 是光谱条数，输入与目标须逐行对应。[TestDataset](dataset/spectra.py) 根据任务名生成标签，直接读取已处理的光谱，不再加噪、叠加石蜡或插值。
+Each `.pt` file contains a dictionary of two tensors. Each row pairs one observed spectrum with its reference. [TestDataset](dataset/spectra.py) assigns the task label from the task name and reads the spectra without adding noise or paraffin or resampling the data.
 
-| 键 | 形状 | 类型 | 内容 |
+| Key | Shape | Data type | Description |
 | --- | --- | --- | --- |
-| `env_spec` | `[N, 512]` | float32 | 模型输入 |
-| `gt_spec` | `[N, 512]` | float32 | 参考光谱 |
+| `env_spec` | `[N, 512]` | float32 | Observed spectra |
+| `gt_spec` | `[N, 512]` | float32 | Reference spectra |
 
-两份文件各含 1,140 对光谱，每条光谱有 512 个采样点。评估结果中的 `sample_index` 从 0 开始，对应输入文件中的行号。
+Each supplied file contains 1,140 pairs of spectra with 512 points per spectrum. The zero-based `sample_index` in the results identifies the corresponding row in the input file.
 
-### 结果与复现
+### Evaluation results
 
-默认结果写入 `runs/evaluation/`。每个任务生成三份文件，重复运行会覆盖同名结果。
+By default, the script writes three files per task to `runs/evaluation/`. Repeating a run overwrites files with the same names. Dewaxing results use the prefix `dewax_`.
 
-| 文件（以去噪为例） | 内容 |
+| Denoising example | Contents |
 | --- | --- |
-| `denoise_predictions.npy` | 按输入顺序保存的预测光谱 |
-| `denoise_metrics.csv` | 样本编号和逐条光谱的五项指标 |
-| `denoise_summary.csv` | 各指标的均值、样本标准差和有效样本数 |
+| `denoise_predictions.npy` | Predicted spectra in input order |
+| `denoise_metrics.csv` | Sample index, Pearson correlation, cosine similarity, Spearman correlation, RMSE and MAE for each spectrum |
+| `denoise_summary.csv` | Mean, sample standard deviation and number of finite values for each metric |
 
-## 多任务训练
+## Multitask training
 
-仓库提供 DDPM 训练流程。两个任务可在同一批次联合训练，采样比例由外部 DataLoader 决定。模型使用任务嵌入和时间嵌入，以预测噪声与实际扩散噪声之间的均方误差作为损失。
-### 接入自己的数据
+The training script supports batches containing both tasks. Your data loader controls the sampling ratio. The model combines task and timestep embeddings and minimizes the mean squared error between predicted and sampled noise.
 
-提供一个可导入的函数 `build_loader(config, seed)`，返回可重复迭代的 DataLoader。每批返回一个字典，其中 `gt_spec` 和 `env_spec` 是形状为 `[B, 512]` 的 float32 张量，`type` 是形状为 `[B]` 的 int64 任务标签。训练脚本会添加通道维度。
+### Using your own data
 
-例如，如果函数位于自行提供的 `my_data.py` 中，可运行：
+Provide an importable function `build_loader(config, seed)` that returns a re-iterable PyTorch DataLoader. Each batch must be a dictionary containing `gt_spec` and `env_spec` as float32 tensors of shape `[B, 512]` and `type` as an int64 tensor of shape `[B]`. The training script adds the channel dimension.
+
+If you define the function in `my_data.py`, run the following command.
 
 ```bash
 python train_diffusion.py --loader my_data:build_loader --device cuda:0
 ```
 
-也可在 Python 中调用 `train_diffusion.train(config, loader, seed=42, device="cuda:0")`。训练默认使用 CUDA，可指定 `--device cpu`。使用 `--conf` 切换 YAML 配置，使用 `--seed` 设置初始种子。
+You can also call `train_diffusion.train(config, loader, seed=42, device="cuda:0")` from Python. Training defaults to CUDA. Use `--device cpu` for CPU training, `--conf` to select a YAML configuration and `--seed` to set the initial random seed.
