@@ -35,8 +35,7 @@ def main():
                 raise ValueError(f"Unexpected {task} input format")
             if not np.isfinite(raw).all() or not np.isfinite(target).all():
                 raise ValueError(f"Non-finite values in {task} pairs")
-            pairs[task] = dict(gt_spec=torch.from_numpy(target), env_spec=torch.from_numpy(raw),
-                               path=torch.from_numpy(indices))
+            pairs[task] = dict(gt_spec=torch.from_numpy(target), env_spec=torch.from_numpy(raw))
     output = ROOT / "test_data"
     output.mkdir(exist_ok=True)
     for task, data in pairs.items():

@@ -89,8 +89,8 @@ def main():
         pred = torch.cat(predictions).numpy()
         values = metrics(pred, dataset.clean.numpy())
         np.save(args.output / f"{task}_predictions.npy", pred)
-        rows = [dict(sample_index=int(idx), **{k: v[i] for k, v in values.items()})
-                for i, idx in enumerate(dataset.indices)]
+        rows = [dict(sample_index=i, **{k: v[i] for k, v in values.items()})
+                for i in range(len(dataset))]
         write_csv(args.output / f"{task}_metrics.csv", rows)
         summary = []
         for key, scores in values.items():

@@ -26,13 +26,13 @@
 python -m pip install -r requirements.txt
 ```
 
-默认权重 `checkpoints/ddpm.pt`（约 54 MiB）包含模型参数和推理配置。**测试数据由 Git 忽略**，仅克隆仓库还需要自行准备对应任务的配对文件。评估无需训练数据。
+仓库已包含[预训练权重](checkpoints/ddpm.pt)和两份配对测试数据。安装依赖后，运行 `python evaluate.py` 即可依次评估去噪和去石蜡，无需准备训练数据。
 
 | 评估范围 | 所需测试文件 | 命令 |
 | --- | --- | --- |
-| 两个任务 | 下列两个文件 | `python evaluate.py` |
-| 仅去噪 | `test_data/denoise.pt` | `python evaluate.py --task denoise` |
-| 仅去石蜡 | `test_data/dewax.pt` | `python evaluate.py --task dewax` |
+| 全部任务 | [denoise.pt](test_data/denoise.pt)、[dewax.pt](test_data/dewax.pt) | `python evaluate.py` |
+| 仅去噪 | [denoise.pt](test_data/denoise.pt) | `python evaluate.py --task denoise` |
+| 仅去石蜡 | [dewax.pt](test_data/dewax.pt) | `python evaluate.py --task dewax` |
 
 可以指定设备、数据目录、权重和输出目录。例如，用自己的模型评估两个任务：
 
@@ -49,9 +49,8 @@ python evaluate.py --device cuda:0 --data-dir test_data \
 | --- | --- | --- | --- |
 | `env_spec` | `[N, 512]` | float32 | 模型输入 |
 | `gt_spec` | `[N, 512]` | float32 | 参考光谱 |
-| `path` | `[N]` | int64 | 原始样本编号 |
 
-已有上述文件时可跳过 [prepare_test.py](prepare_test.py)。该脚本用于从原实验归档重新导出两份测试文件。通过 `--source` 指定包含 `denoise_*inputs.npz` 和 `dewax_*inputs.npz` 各一份的目录，通过 `--reference` 指定用于校验目标谱的参考张量文件。导出会覆盖 `test_data/` 下的同名文件。
+两份文件各含 1,140 对光谱，每条光谱有 512 个采样点。评估结果中的 `sample_index` 从 0 开始，对应输入文件中的行号。
 
 ### 结果与复现
 
