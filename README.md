@@ -1,8 +1,13 @@
 <h1 align="center">Multitask Conditional Diffusion Model for Accelerating Infrared Spectroscopic Workflows of FFPE Bio-samples</h1>
 
 <p align="center">
-  <a href="assets/annotated_denoise.gif"><img src="assets/annotated_denoise.gif" width="49%" alt="去噪扫描与 MCD-PRDN 输出对比"></a>
-  <a href="assets/annotated_dewax.gif"><img src="assets/annotated_dewax.gif" width="49%" alt="去石蜡扫描与 MCD-PRDN 输出对比"></a>
+  <a href="assets/stages_denoise_then_dewax.gif"><img src="assets/stages_denoise_then_dewax.gif" width="49%" alt="MCD-PRDN 先去噪再去石蜡"></a>
+  <a href="assets/stages_dewax_then_denoise.gif"><img src="assets/stages_dewax_then_denoise.gif" width="49%" alt="MCD-PRDN 先去石蜡再去噪"></a>
+</p>
+
+<p align="center">
+  <a href="assets/annotated_denoise.gif"><img src="assets/annotated_denoise.gif" width="49%" alt="含噪输入与 MCD-PRDN 去噪输出"></a>
+  <a href="assets/annotated_dewax.gif"><img src="assets/annotated_dewax.gif" width="49%" alt="含石蜡输入与 MCD-PRDN 去石蜡输出"></a>
 </p>
 
 一个条件 DDPM 使用同一套权重处理两种任务。模型接收观测光谱、当前扩散状态、时间步和任务标签，通过共享的一维 U-Net 预测噪声。推理时切换任务标签即可，无需重新加载模型。
